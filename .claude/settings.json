@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(docker compose ps)"
+    ],
+    "ask": [
+      "Bash(*pytest*)",
+      "Bash(git push *)",
+      "Bash(*manage.py migrate*)"
+    ],
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.local)",
+      "Edit(**/.env)",
+      "Edit(**/.env.local)",
+      "Bash(rm -rf *)",
+      "Bash(git reset --hard*)",
+      "Bash(docker compose down -v*)"
+    ]
+  }
+}

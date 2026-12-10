@@ -1,0 +1,37 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Django
+*.sqlite3
+*.log
+media/
+staticfiles/
+
+# Frontend
+node_modules/
+dist/
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Local security review notes (kept out of the public repository)
+security_findings/
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

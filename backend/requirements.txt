@@ -1,0 +1,8 @@
+Django
+djangorestframework
+psycopg[binary]
+requests
+gunicorn
+redis
+pytest
+pytest-django
