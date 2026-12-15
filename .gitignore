@@ -3,6 +3,16 @@
 .env.*
 !.env.example
 
+# Google Cloud and OAuth credential files
+client_secret*.json
+credentials*.json
+service-account*.json
+*-sa-key.json
+token.json
+
+# ngrok agent config (contains the authtoken); ngrok/*.yml policies are tracked
+ngrok.yml
+
 # Python
 __pycache__/
 *.py[cod]

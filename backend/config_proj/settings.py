@@ -158,3 +158,24 @@ REST_FRAMEWORK = {
         "login": "5/minute",
     },
 }
+
+
+# Google Cloud Pub/Sub authenticated push (Gmail notifications webhook).
+# Both are required; the webhook rejects every request while either is empty.
+# PUBSUB_PUSH_AUDIENCE: the audience set on the push subscription (by default
+#   the full public webhook URL).
+# PUBSUB_PUSH_SERVICE_ACCOUNT: email of the service account the subscription
+#   uses to sign its OIDC tokens.
+PUBSUB_PUSH_AUDIENCE = os.environ.get("PUBSUB_PUSH_AUDIENCE", "")
+PUBSUB_PUSH_SERVICE_ACCOUNT = os.environ.get("PUBSUB_PUSH_SERVICE_ACCOUNT", "")
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {
+        "console": {"class": "logging.StreamHandler"},
+    },
+    "loggers": {
+        "integrations_app": {"handlers": ["console"], "level": "INFO", "propagate": False},
+    },
+}

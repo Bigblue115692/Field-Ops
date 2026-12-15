@@ -6,3 +6,4 @@ gunicorn
 redis
 pytest
 pytest-django
+google-auth
