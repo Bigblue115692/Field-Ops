@@ -169,6 +169,17 @@ REST_FRAMEWORK = {
 PUBSUB_PUSH_AUDIENCE = os.environ.get("PUBSUB_PUSH_AUDIENCE", "")
 PUBSUB_PUSH_SERVICE_ACCOUNT = os.environ.get("PUBSUB_PUSH_SERVICE_ACCOUNT", "")
 
+# Gmail API OAuth client (integrations_app.gmail.get_access_token). The
+# refresh token is exchanged for short-lived access tokens; all three are
+# secrets and live only in .env.
+GMAIL_CLIENT_ID = os.environ.get("GMAIL_CLIENT_ID", "")
+GMAIL_CLIENT_SECRET = os.environ.get("GMAIL_CLIENT_SECRET", "")
+GMAIL_REFRESH_TOKEN = os.environ.get("GMAIL_REFRESH_TOKEN", "")
+
+# Base URL of the Field Ops web app, used in service history links emailed
+# to technicians (integrations_app.distribution).
+FIELD_OPS_APP_URL = os.environ.get("FIELD_OPS_APP_URL", "http://localhost:5173")
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -177,5 +188,6 @@ LOGGING = {
     },
     "loggers": {
         "integrations_app": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        "service_app": {"handlers": ["console"], "level": "INFO", "propagate": False},
     },
 }

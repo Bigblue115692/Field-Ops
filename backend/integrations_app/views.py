@@ -1,12 +1,13 @@
 import logging
 
+from django.db import DatabaseError
 from rest_framework import permissions, status
 from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .authentication import PubSubPushAuthentication
-from .gmail import GmailNotification, handle_gmail_notification
+from .gmail import GmailAPIError, GmailAuthError, GmailNotification, handle_gmail_notification
 from .serializers import PubSubPushSerializer
 
 logger = logging.getLogger(__name__)
@@ -41,11 +42,20 @@ class GmailWebhookView(APIView):
 
         message = serializer.validated_data["message"]
         data = message["data"]
-        handle_gmail_notification(
-            GmailNotification(
-                email_address=data["emailAddress"],
-                history_id=data["historyId"],
-                message_id=message.get("messageId", ""),
+        try:
+            handle_gmail_notification(
+                GmailNotification(
+                    email_address=data["emailAddress"],
+                    history_id=data["historyId"],
+                    message_id=message.get("messageId", ""),
+                )
             )
-        )
+        except (GmailAuthError, GmailAPIError, DatabaseError, OSError) as exc:
+            # Temporary failure: a non-2xx answer makes Pub/Sub redeliver.
+            # Only the exception type is logged; messages can carry data.
+            logger.warning("Gmail notification not processed, Pub/Sub will retry (%s).", type(exc).__name__)
+            return Response(
+                {"detail": "Notification could not be processed."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
         return Response({"detail": "Notification accepted."}, status=status.HTTP_200_OK)

@@ -63,6 +63,16 @@ def pubsub_settings(settings, monkeypatch):
     )
 
 
+@pytest.fixture(autouse=True)
+def retrieval_calls(monkeypatch):
+    """Stub Gmail retrieval so webhook tests never call Google."""
+    calls = []
+    monkeypatch.setattr(
+        "integrations_app.gmail.retrieve_latest_email", lambda: calls.append(1)
+    )
+    return calls
+
+
 def make_token(key_pem=SIGNING_KEY_PEM, **overrides):
     now = int(time.time())
     claims = {
@@ -138,6 +148,40 @@ def test_history_id_sent_as_string_is_accepted(monkeypatch):
 
     assert post(make_token(), body).status_code == 200
     assert received[0].history_id == "42"
+
+
+def test_valid_notification_triggers_email_retrieval(retrieval_calls):
+    assert post(make_token()).status_code == 200
+    assert retrieval_calls == [1]
+
+
+def test_rejected_requests_do_not_trigger_email_retrieval(retrieval_calls):
+    assert post().status_code == 401
+    assert post(make_token(aud="https://other.example.test/")).status_code == 401
+    assert post(make_token(), raw="{not json").status_code == 400
+    assert retrieval_calls == []
+
+
+@pytest.mark.parametrize("error_name", ["GmailAPIError", "GmailAuthError", "DatabaseError", "OSError"])
+def test_temporary_failure_returns_503_so_pubsub_retries(monkeypatch, caplog, error_name):
+    from django.db import DatabaseError
+
+    from integrations_app.gmail import GmailAPIError, GmailAuthError
+
+    error = {"GmailAPIError": GmailAPIError, "GmailAuthError": GmailAuthError,
+             "DatabaseError": DatabaseError, "OSError": OSError}[error_name]
+
+    def fail():
+        raise error("detail that must not be logged")
+
+    monkeypatch.setattr("integrations_app.gmail.retrieve_latest_email", fail)
+    with caplog.at_level(logging.INFO, logger="integrations_app"):
+        response = post(make_token())
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Notification could not be processed."}
+    assert f"Pub/Sub will retry ({error_name})" in caplog.text
+    assert "detail that must not be logged" not in caplog.text
 
 
 def test_minimal_envelope_without_optional_fields_is_accepted():

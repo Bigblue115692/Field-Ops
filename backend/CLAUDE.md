@@ -115,6 +115,9 @@ One service history entry, typically one ingested email.
   is later changed by an admin.
 - `received_at`: date and time (timezone-aware).
 - `report_content`: email body.
+- `gmail_message_id`: Gmail message the report was ingested
+  from; unique, null for reports created through the API
+  (migration `service/0004_report_gmail_message_id`).
 
 ### ReportAttachment (service_app, table service_reportattachment)
 
@@ -126,6 +129,18 @@ One service history entry, typically one ingested email.
 `MEDIA_ROOT` is `backend/media/`, persisted on the host through
 the bind mount and excluded from git and the Docker image. No
 URL serves it; secure attachment retrieval is a later phase.
+
+### LocationAssignment (service_app, table service_locationassignment)
+
+Grants a technician read-only access to one location's
+service history (migration `service/0005_location_assignment`).
+
+- `technician`: FK to User, `on_delete=CASCADE`.
+- `location`: FK to Location, `on_delete=CASCADE`.
+- `assigned_by`: FK to User, nullable, `on_delete=SET_NULL`.
+- `created_at`, `email_status` (pending/sent/failed),
+  `email_sent_at`.
+- Unique (`technician`, `location`): no duplicate assignments.
 
 ### Relationships
 
@@ -158,9 +173,14 @@ Technicians may:
   their assigned job through the Outlook Calendar integration,
   after authenticating with their password.
 
-Until the Calendar integration and assignment-based
-authorization are implemented, all location and service
-report endpoints are restricted to Office Admins.
+Assignment-based authorization (Phase 2): an Office Admin
+assigns a technician to a location (`LocationAssignment`,
+`POST /api/v1/assignments/`), which emails the technician the
+service history link through the Gmail API. The technician
+may then read, but never modify, that location, its reports
+and their PDF attachments. Every other location and report
+endpoint stays restricted to Office Admins; unassigned or
+nonexistent records return 403.
 
 Technicians may not:
 
@@ -202,7 +222,9 @@ All internal REST API endpoints must use the following prefix:
 
 /api/v1/
 
-The approved architecture contains 18 API operations:
+The approved architecture contains 18 API operations, plus the
+approved Phase 2 assignment and attachment endpoints
+(see section 5):
 
 - Authentication and account management: 4 operations.
 - User management: 4 operations.
@@ -429,17 +451,27 @@ Completed:
   limiting, report filtering by location, and PDF attachment
   storage.
 - pytest suite for the internal APIs.
+- Gmail integration in place of Microsoft Graph Mail: verified
+  Pub/Sub push webhook, OAuth access tokens, retrieval of the
+  newest inbox email, and ingestion into ServiceReport
+  (DMARC-authenticated active technician, location from the
+  subject, PDF validation, one report per Gmail message ID).
+- Phase 2 service history distribution: LocationAssignment,
+  `POST /api/v1/assignments/` (email sent through the Gmail API),
+  assignment-based read-only technician access, and secure PDF
+  download. Verified end-to-end with real Gmail delivery.
+- React frontend (login, admin dashboard, technician service
+  history).
+- Test suites: backend 398 passing, frontend 59 passing.
 
-Current phase:
+Remaining:
 
-- Owner verification of the internal API pytest suite.
-
-Upcoming phases:
-
-- Implement Microsoft Graph integrations, including the
-  assignment-based service history page for technicians.
-- Implement secure attachment retrieval.
-- Implement Redis caching.
-- Implement frontend integration.
-- Perform security and integration testing.
-- Deploy application to AWS with HTTPS.
+- Assignment listing and revocation.
+- Outlook Calendar automation (Microsoft Graph Calendar).
+- Several emails per notification, background processing, and
+  retrying rejected emails.
+- Redis caching.
+- Postgres healthcheck for a cold `docker compose up`.
+- Security review and production hardening.
+- Deploy application to AWS with HTTPS (requires owner
+  authorization).

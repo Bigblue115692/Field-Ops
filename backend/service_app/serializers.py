@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from rest_framework import serializers
 
-from .models import Location, ReportAttachment, ServiceReport
+from .models import Location, LocationAssignment, ReportAttachment, ServiceReport
 from .validators import validate_pdf_attachment
 
 User = get_user_model()
@@ -84,3 +84,22 @@ class ServiceReportSerializer(serializers.ModelSerializer):
     def _save_attachments(self, report, files):
         for f in files:
             ReportAttachment.objects.create(report=report, file=f)
+
+
+class LocationAssignmentSerializer(serializers.ModelSerializer):
+    technician = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.filter(is_active=True, is_staff=False, is_superuser=False),
+        error_messages={"does_not_exist": "Select an active, registered technician."},
+    )
+    location = serializers.PrimaryKeyRelatedField(
+        queryset=Location.objects.all(),
+        error_messages={"does_not_exist": "Select an existing location."},
+    )
+
+    class Meta:
+        model = LocationAssignment
+        fields = ["id", "technician", "location", "assigned_by", "created_at", "email_status", "email_sent_at"]
+        read_only_fields = ["assigned_by", "created_at", "email_status", "email_sent_at"]
+        # An existing assignment is reused and its email resent, so the
+        # unique (technician, location) pair is not a validation error.
+        validators = []
