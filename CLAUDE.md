@@ -4,16 +4,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Field Ops is an internal app for fire alarm service technicians and office admins: it ingests service reports emailed through Outlook (Microsoft Graph Mail), stores them by service location, and attaches secure service-history links to Outlook Calendar job assignments (Microsoft Graph Calendar). Development uses synthetic data only.
+Field Ops is an internal app for fire alarm service technicians and office admins: it ingests service reports emailed to a Field Ops mailbox, stores them by service location, and sends technicians secure links to a job site's service history. The specs were written for Microsoft Graph (Outlook Mail and Calendar); the implementation currently uses Gmail (Gmail API + Google Cloud Pub/Sub) and on-demand distribution from the admin dashboard. Development uses synthetic data only.
 
 `backend/CLAUDE.md` is the detailed spec (roles, permissions, API standards, security, testing requirements, development rules). Read it before any backend work. Treat it as binding: the project owner makes architecture decisions, and new endpoints, models, or dependencies need approval first.
 
 ## Repository layout
 
-- `backend/`: Django 6.1 + DRF project. This is the only part that has code so far.
-- `frontend/`, `nginx/`: placeholders. `frontend/Dockerfile` and `nginx/default.conf` are empty files. The planned frontend is React + Vite + Tailwind.
-- `prompts/`: dated task prompts from the project owner. The latest one describes the current task scope.
-- `docker-compose.yml`: services `backend` (port 8000, `./backend` bind-mounted to `/app`), `db` (postgres:16, `postgres_data` volume), and `redis` (redis:7-alpine). All of them read the root `.env`, which you create from `.env.example`.
+- `backend/`: Django 6.1 + DRF project.
+- `frontend/`: React + Vite + Tailwind SPA (dev server on port 5173, proxies `/api` to the backend). See `frontend/CLAUDE.md`.
+- `nginx/`: placeholder; `nginx/default.conf` is empty.
+- `prompts/`: dated task prompts from the project owner, kept local (gitignored; only the five 12_10 prompts are in git). The latest one describes the current task scope. Never commit new files there.
+- `docker-compose.yml`: services `backend` (port 8000, `./backend` bind-mounted to `/app`), `frontend` (port 5173, `./frontend` bind-mounted), `db` (postgres:16, `postgres_data` volume), and `redis` (redis:7-alpine). `backend` and `db` read the root `.env`, which you create from `.env.example`; `frontend` needs no secrets.
 
 ## Commands
 
@@ -38,13 +39,19 @@ Tests use pytest and pytest-django (`backend/pytest.ini`, `backend/tests/`, fixt
 
 - `config_proj/`: settings and root URLconf. Its `urls.py` routes `admin/` and includes `users_app.urls` and `service_app.urls` under `/api/v1/`.
 - `users_app/`: custom `User(AbstractUser)` with a unique `email`. Login is by email; `username` is kept equal to `email`. Office Admin = `is_staff=True`, Technician = `is_staff=False` (`users_app/permissions.py: IsOfficeAdmin`). `first_name`/`last_name` are unused.
-- `service_app/`: `Location`; `ServiceReport` (FK to `Location` with `PROTECT`, FK to technician with `SET_NULL`, `sender_email` snapshot, `received_at` datetime, `report_content`); `ReportAttachment` (many per report, PDF ≤ 10 MB, stored privately under `MEDIA_ROOT = backend/media/`, which no URL serves). The full schema is in `backend/CLAUDE.md` section 4; `database_schema.png` is outdated.
-- `integrations_app/`: Graph Mail and Calendar webhooks and automation. It is empty so far, and the current prompt says to leave it alone.
+- `service_app/`: `Location`; `ServiceReport` (FK to `Location` with `PROTECT`, FK to technician with `SET_NULL`, `sender_email` snapshot, `received_at` datetime, `report_content`); `ReportAttachment` (many per report, PDF ≤ 10 MB, stored privately under `MEDIA_ROOT = backend/media/`, served only through the authenticated attachment endpoint); `LocationAssignment` (technician ↔ location, unique pair, email delivery status). `ServiceReport.gmail_message_id` (unique, nullable) prevents duplicate email ingestion. The full schema is in `backend/CLAUDE.md` section 4; `database_schema.png` is outdated.
+- `integrations_app/`: Gmail integration (the specs still say Microsoft Graph). `authentication.py` verifies Pub/Sub push OIDC tokens; `gmail.py` has the webhook handler, `get_access_token()` (OAuth refresh-token grant, cached), `retrieve_latest_email()` and `send_email()`; `ingestion.py` turns an email into a `ServiceReport` (DMARC-authenticated active technician, location parsed from the subject, PDF validation, one report per Gmail message ID); `distribution.py` builds and sends the service history email. The webhook is `POST /api/integrations/gmail/webhook/`.
 
-DRF defaults are `TokenAuthentication` and `IsAuthenticated` globally. The API has 18 operations: auth/account 4, user management 4, locations 5, service reports 5. The source of truth for endpoint paths, methods, and responsibilities is the PNG specs inside each app (`users_app/user_authentication_apis.png`, `users_app/user_management_apis.png`, `service_app/location_apis.png`, `service_app/service_reports_apis.png`).
+DRF defaults are `TokenAuthentication` and `IsAuthenticated` globally. The API has the 18 original operations (auth/account 4, user management 4, locations 5, service reports 5) plus two approved Phase 2 endpoints: `POST /api/v1/assignments/` (admin assigns a technician to a location and emails the service history link) and `GET /api/v1/reports/<id>/attachments/<attachment_id>/` (streams a PDF). The source of truth for endpoint paths, methods, and responsibilities is the PNG specs inside each app (`users_app/user_authentication_apis.png`, `users_app/user_management_apis.png`, `service_app/location_apis.png`, `service_app/service_reports_apis.png`).
 
-Technicians may only log in, log out, and use `/users/me/` (GET, and PATCH for a password change). All location and report endpoints are admin-only until the Calendar integration adds assignment-based access to a per-job service history page. Login is throttled at 5/minute (`DEFAULT_THROTTLE_RATES["login"]`, in-process cache).
+Technicians may log in, log out, and use `/users/me/` (GET, and PATCH for a password change). A `service.LocationAssignment` additionally lets a technician read, never write, that one location: `GET /locations/<id>/`, `GET /reports/?location=<id>`, `GET /reports/<id>/` and its attachments (`service_app/permissions.py: IsOfficeAdminOrAssignedTechnician`). Anything unassigned or nonexistent returns 403. Login is throttled at 5/minute (`DEFAULT_THROTTLE_RATES["login"]`, in-process cache).
 
 ## App labels differ from package names
 
 The packages are `config_proj/`, `users_app/`, `service_app/`, and `integrations_app/`. Each AppConfig sets `name = '<pkg>_app'` but keeps the original `label = 'users'`, `'service'`, or `'integrations'`. Django therefore refers to these apps by label: `AUTH_USER_MODEL = 'users.User'`, migration dependencies such as `('service', '0001_initial')`, FK strings such as `'service.location'`, database table names (`users_user`, `service_location`), and the app arguments to `makemigrations`/`migrate`/`showmigrations` (e.g. `makemigrations service`). Python imports use the package names (`from service_app.models import Location`). Don't change the labels, because that would break the existing migrations and data.
+
+## Current status (2026-12-16)
+
+Verified end-to-end with real services: Pub/Sub webhook delivery through ngrok, Gmail retrieval and report ingestion, and service history distribution (real Gmail send, PostgreSQL assignment record, technician sign-in through the emailed link, PDF access, refusal of unassigned locations). Backend 398 tests and frontend 59 tests pass (`cd frontend && npm test`).
+
+Remaining work: assignment listing/revocation in the UI; Outlook Calendar automation; handling several emails per notification and background processing (Pub/Sub waits only ~10 s); retrying rejected emails; Redis caching; Postgres healthcheck so the backend waits for the database on a cold `docker compose up`; production hardening and AWS deployment (needs owner authorization). Operational: Gmail Watch must be renewed every 7 days, and the OAuth refresh token expires weekly while the OAuth app is in testing.

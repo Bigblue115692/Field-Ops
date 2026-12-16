@@ -45,3 +45,10 @@ security_findings/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Task prompt logs stay local (the five 12_10 prompts committed earlier remain tracked)
+prompts/
+
+# Images that name a real company domain; kept local, never published
+backend/integrations_app/outlook_mal_architecture.png
+frontend/wireframes/electrician_service_history_page.png
