@@ -1,12 +1,12 @@
 import Icon from "./Icon.jsx";
 
-export default function Card({ title, icon, actions, children, className = "", bodyClassName = "p-5" }) {
+export default function Card({ title, icon, actions, children, className = "", bodyClassName = "p-5", divider = true }) {
   return (
     <section className={`glass-card ${className}`}>
       {(title || actions) && (
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 px-5 py-4">
-          <h2 className="flex items-center gap-2.5 text-lg font-semibold text-white">
-            {icon && <Icon name={icon} className="h-5 w-5 text-blue-400" />}
+        <header className={`flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6 ${divider ? "border-b border-white/10" : ""}`}>
+          <h2 className="flex items-center gap-3 text-lg font-bold text-white sm:text-xl">
+            {icon && <Icon name={icon} className="h-6 w-6 text-cyan-300 drop-shadow-[0_0_8px_rgb(34_211_238/0.7)]" strokeWidth={2} />}
             {title}
           </h2>
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

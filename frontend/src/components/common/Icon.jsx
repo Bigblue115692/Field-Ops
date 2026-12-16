@@ -23,6 +23,7 @@ const PATHS = {
   chevronDown: "M6 9l6 6 6-6",
   chevronLeft: "M15 6l-6 6 6 6",
   chevronRight: "M9 6l6 6-6 6",
+  arrowRight: "M4 12h15M13 6l6 6-6 6",
   sort: "M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4",
   paperclip: "M21 11.5 12.5 20a5 5 0 0 1-7-7L14 4.5a3.5 3.5 0 0 1 5 5L10.5 18a2 2 0 0 1-3-3L15 7.5",
   calendar: "M4 6h16v15H4zM4 10h16M8 3v5M16 3v5",

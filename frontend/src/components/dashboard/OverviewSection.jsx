@@ -16,7 +16,7 @@ export default function OverviewSection({ data, onNavigate, onView, onEdit, onQu
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         <StatCard icon="report" label="Service Reports" value={reports.data?.length} caption="total received" isLoading={reports.isLoading && !reports.data} onClick={() => onNavigate("reports")} />
         <StatCard icon="pin" label="Locations" tone="violet" value={locations.data?.length} caption="registered addresses" isLoading={locations.isLoading && !locations.data} onClick={() => onNavigate("locations")} />
         <StatCard
@@ -32,18 +32,19 @@ export default function OverviewSection({ data, onNavigate, onView, onEdit, onQu
 
       {[reports, locations, technicians].map((r, i) => r.error && <ErrorBanner key={i} message={r.error.message} onRetry={r.reload} />)}
 
-      <Card title="Service Reports Over Time" icon="chart">
-        {reports.isLoading && !reports.data ? <LoadingBlock /> : <ReportsChart reports={reports.data || []} />}
-      </Card>
+      <section className="glass-card relative overflow-hidden">
+        <ReportsChart reports={reports.data || []} isLoading={reports.isLoading && !reports.data} />
+      </section>
 
-      <div className="grid gap-6 xl:grid-cols-[1fr_22rem]">
+      <div className="grid gap-6 xl:grid-cols-[1fr_26rem]">
         <Card
           title="Recent Service Reports"
           icon="report"
+          divider={false}
           bodyClassName=""
           actions={
-            <button type="button" onClick={() => onNavigate("reports")} className="inline-flex items-center gap-1 text-sm font-semibold text-blue-400 hover:text-blue-300">
-              View All Reports <Icon name="chevronRight" className="h-4 w-4" />
+            <button type="button" onClick={() => onNavigate("reports")} className="inline-flex items-center gap-1.5 text-[15px] font-bold text-sky-400 drop-shadow-[0_0_8px_rgb(56_189_248/0.5)] hover:text-sky-300">
+              View All Reports <Icon name="arrowRight" className="h-5 w-5" strokeWidth={2.2} />
             </button>
           }
         >
@@ -53,7 +54,7 @@ export default function OverviewSection({ data, onNavigate, onView, onEdit, onQu
             <RecentReports reports={recent} locationsById={locationsById} technicianEmail={technicianEmail} onView={onView} onEdit={onEdit} />
           )}
         </Card>
-        <Card title="Quick Actions" icon="bolt">
+        <Card title="Quick Actions" icon="bolt" divider={false} bodyClassName="px-5 pb-5 sm:px-6">
           <QuickActions onAction={onQuickAction} />
         </Card>
       </div>

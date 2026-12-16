@@ -27,12 +27,28 @@
   /* Backdrop used by full-page layouts in place of the wireframe photos. */
   .app-backdrop {
     background:
-      radial-gradient(ellipse 80% 60% at 15% 0%, rgb(37 99 235 / 0.22), transparent 60%),
-      radial-gradient(ellipse 60% 50% at 100% 100%, rgb(14 165 233 / 0.14), transparent 60%),
-      linear-gradient(180deg, #071022 0%, #050b1a 100%);
+      radial-gradient(ellipse 55% 40% at 30% 0%, rgb(37 99 235 / 0.28), transparent 70%),
+      radial-gradient(ellipse 40% 35% at 75% 8%, rgb(56 189 248 / 0.12), transparent 70%),
+      radial-gradient(ellipse 50% 45% at 100% 100%, rgb(124 58 237 / 0.22), transparent 70%),
+      radial-gradient(ellipse 45% 40% at 0% 100%, rgb(29 78 216 / 0.25), transparent 70%),
+      linear-gradient(180deg, #06102a 0%, #050a1f 55%, #070722 100%);
+    background-attachment: fixed;
   }
+  /* Neon-edged panel: a gradient border (blue → violet) with a soft outer glow. */
   .glass-card {
-    @apply rounded-2xl border border-blue-500/20 bg-navy-900/70 shadow-[0_0_30px_-12px_rgb(59_130_246/0.45)] backdrop-blur;
+    @apply rounded-2xl backdrop-blur-md;
+    border: 1.5px solid transparent;
+    background:
+      linear-gradient(165deg, rgb(10 22 58 / 0.9), rgb(12 12 48 / 0.92) 60%, rgb(22 12 60 / 0.92)) padding-box,
+      linear-gradient(115deg, rgb(56 189 248 / 0.95), rgb(59 130 246 / 0.55) 40%, rgb(139 92 246 / 0.6) 70%, rgb(192 132 252 / 0.95)) border-box;
+    box-shadow:
+      0 0 22px -6px rgb(56 189 248 / 0.45),
+      0 0 46px -14px rgb(168 85 247 / 0.5),
+      inset 0 1px 0 rgb(255 255 255 / 0.06),
+      inset 0 0 40px -22px rgb(56 189 248 / 0.5);
+  }
+  .neon-text {
+    text-shadow: 0 0 18px rgb(56 189 248 / 0.35);
   }
   .field-label {
     @apply mb-1.5 block text-sm font-medium text-slate-300;
