@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 import pytest
 from django.contrib.auth import get_user_model
-from django.core.cache import cache
+from django.core.cache import cache, caches
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
@@ -15,20 +15,30 @@ PASSWORD = "Str0ng-Test-Passw0rd!"
 PDF_BYTES = b"%PDF-1.4\n% synthetic test document\n%%EOF\n"
 
 
-@pytest.fixture(autouse=True)
-def isolate_media_and_cache(settings, tmp_path):
-    # Keep uploads out of the real media folder and reset login throttling.
-    # AI summaries use an in-process cache instead of the real Redis, and the
-    # Gemini key is blanked so no test can call the real API.
-    settings.MEDIA_ROOT = tmp_path / "media"
+def pytest_configure(config):
+    # AI summaries use an in-process cache instead of the real Redis. Set
+    # once for the session: changing CACHES per test rebuilds the cache
+    # objects, which breaks tests that monkeypatch the cache.
+    from django.conf import settings
+
     settings.CACHES = {
         "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
         "summaries": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "summaries"},
     }
+
+
+@pytest.fixture(autouse=True)
+def isolate_media_and_cache(settings, tmp_path):
+    # Keep uploads out of the real media folder, reset login throttling and
+    # cached summaries, and blank the Gemini key so no test can call the
+    # real API.
+    settings.MEDIA_ROOT = tmp_path / "media"
     settings.GEMINI_API_KEY = ""
     cache.clear()
+    caches["summaries"].clear()
     yield
     cache.clear()
+    caches["summaries"].clear()
 
 
 def make_pdf(name="report.pdf", content=PDF_BYTES):
