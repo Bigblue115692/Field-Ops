@@ -10,8 +10,10 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from integrations_app import summaries
 from integrations_app.distribution import send_service_history_email
 from integrations_app.gmail import GmailAPIError, GmailAuthError
 from users_app.permissions import IsOfficeAdmin
@@ -34,6 +36,8 @@ class LocationViewSet(viewsets.ModelViewSet):
     permission_classes = [IsOfficeAdminOrAssignedTechnician]
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
     serializer_class = LocationSerializer
+    # Set per action: only the summary action is throttled (see below).
+    throttle_scope = None
 
     def get_queryset(self):
         queryset = Location.objects.order_by("id")
@@ -42,10 +46,38 @@ class LocationViewSet(viewsets.ModelViewSet):
         return queryset
 
     def technician_location_id(self, request):
-        # Technicians may retrieve an assigned location, never list them.
-        if self.action == "retrieve":
+        # Technicians may retrieve an assigned location and its AI summary,
+        # never list locations.
+        if self.action in ("retrieve", "summary"):
             return _decimal_id(self.kwargs.get("pk"))
         return None
+
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path="summary",
+        url_name="summary",
+        throttle_classes=[ScopedRateThrottle],
+        throttle_scope="summary",
+    )
+    def summary(self, request, pk=None):
+        """GET /api/v1/locations/<id>/summary/: AI summary of the service history.
+
+        200 ready (with the summary) or empty (no reports); 202 pending
+        (generation queued, poll again); 503 failed (try again shortly).
+        """
+        location = self.get_object()
+        summary_status, data = summaries.request_summary(location)
+        if summary_status == summaries.STATUS_READY:
+            return Response({"status": summary_status, **data})
+        if summary_status == summaries.STATUS_PENDING:
+            return Response({"status": summary_status}, status=status.HTTP_202_ACCEPTED)
+        if summary_status == summaries.STATUS_FAILED:
+            return Response(
+                {"status": summary_status, "detail": "The AI summary is unavailable right now. Try again shortly."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        return Response({"status": summary_status})
 
     def destroy(self, request, *args, **kwargs):
         try:

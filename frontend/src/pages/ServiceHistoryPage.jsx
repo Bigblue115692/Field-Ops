@@ -9,9 +9,11 @@ import { LoadingBlock } from "../components/common/Spinner.jsx";
 import LocationBanner from "../components/serviceHistory/LocationBanner.jsx";
 import ReportDetail from "../components/serviceHistory/ReportDetail.jsx";
 import ReportList from "../components/serviceHistory/ReportList.jsx";
+import SummaryPanel from "../components/serviceHistory/SummaryPanel.jsx";
 import Icon from "../components/common/Icon.jsx";
 import useApiData from "../hooks/useApiData.js";
 import useAuth from "../hooks/useAuth.js";
+import useLocationSummary from "../hooks/useLocationSummary.js";
 import ServiceHistoryLayout from "../layouts/ServiceHistoryLayout.jsx";
 import { PATHS } from "../routes/paths.js";
 import { formatDateTime } from "../utils/format.js";
@@ -40,6 +42,9 @@ export default function ServiceHistoryPage() {
     locationId ? () => loadHistory(locationId, isAdmin) : null,
     [locationId, isAdmin],
   );
+  // Requested in parallel with the history and handled on its own: a slow
+  // or failed summary never delays or hides the original reports.
+  const summary = useLocationSummary(locationId);
   const [selectedId, setSelectedId] = useState(null);
   const detailRef = useRef(null);
 
@@ -90,6 +95,7 @@ export default function ServiceHistoryPage() {
     body = (
       <div className="space-y-6">
         <LocationBanner location={data.location} reports={data.reports} />
+        <SummaryPanel status={summary.status} data={summary.data} onRetry={summary.retry} />
         {data.reports.length === 0 ? (
           <div className="glass-card">
             <EmptyState title="No service history yet" message="No service reports have been recorded for this location." />

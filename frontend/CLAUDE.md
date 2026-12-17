@@ -28,7 +28,8 @@ browser's `localhost` Host, which `DJANGO_ALLOWED_HOSTS` allows.
   errors into `{ message, fieldErrors, status }`.
 - `src/context/`: `AuthContext` (session), `ToastContext` (notifications).
 - `src/hooks/`: `useAuth`, `useToast`, `useApiData` (load/error/reload),
-  `useAdminData` (dashboard collections).
+  `useAdminData` (dashboard collections), `useLocationSummary` (polls the
+  AI summary; independent of the history so a failure never hides reports).
 - `src/routes/`: `AppRoutes`, `ProtectedRoute`/`PublicOnlyRoute`, `paths.js`
   (role home paths and the post-login redirect allowlist).
 - `src/pages/`: exactly three pages: `LoginPage`, `AdminDashboardPage`,

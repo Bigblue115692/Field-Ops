@@ -156,8 +156,35 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {
         "login": "5/minute",
+        # Service history summary polling (GET /locations/<id>/summary/).
+        "summary": "30/minute",
     },
 }
+
+# "default" stays the in-process cache (login throttling, Gmail access
+# token). AI service history summaries are shared between the web server
+# and the Celery worker, so they live in Redis.
+REDIS_URL = os.environ.get("REDIS_URL", "redis://redis:6379")
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+    },
+    "summaries": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": f"{REDIS_URL}/0",
+        "KEY_PREFIX": "fieldops",
+    },
+}
+
+# Celery (config_proj/celery.py) runs background jobs such as AI summary
+# generation; Redis is the broker. Task results are not stored.
+CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", f"{REDIS_URL}/1")
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_TASK_TIME_LIMIT = 300
+CELERY_TASK_SOFT_TIME_LIMIT = 270
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+# Fail fast when the broker is down so the summary endpoint can answer.
+CELERY_TASK_PUBLISH_RETRY_POLICY = {"max_retries": 2, "interval_start": 0, "interval_step": 0.5}
 
 
 # Google Cloud Pub/Sub authenticated push (Gmail notifications webhook).
@@ -179,6 +206,11 @@ GMAIL_REFRESH_TOKEN = os.environ.get("GMAIL_REFRESH_TOKEN", "")
 # Base URL of the Field Ops web app, used in service history links emailed
 # to technicians (integrations_app.distribution).
 FIELD_OPS_APP_URL = os.environ.get("FIELD_OPS_APP_URL", "http://localhost:5173")
+
+# Google Gemini API (integrations_app.gemini). The API key is a secret and
+# lives only in .env; it is used server-side and never sent to the frontend.
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash")
 
 LOGGING = {
     "version": 1,

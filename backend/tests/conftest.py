@@ -18,7 +18,14 @@ PDF_BYTES = b"%PDF-1.4\n% synthetic test document\n%%EOF\n"
 @pytest.fixture(autouse=True)
 def isolate_media_and_cache(settings, tmp_path):
     # Keep uploads out of the real media folder and reset login throttling.
+    # AI summaries use an in-process cache instead of the real Redis, and the
+    # Gemini key is blanked so no test can call the real API.
     settings.MEDIA_ROOT = tmp_path / "media"
+    settings.CACHES = {
+        "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
+        "summaries": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "summaries"},
+    }
+    settings.GEMINI_API_KEY = ""
     cache.clear()
     yield
     cache.clear()

@@ -7,3 +7,5 @@ redis
 pytest
 pytest-django
 google-auth
+google-genai
+celery
