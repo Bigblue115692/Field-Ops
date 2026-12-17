@@ -469,8 +469,8 @@ Completed:
   fingerprint of the location's reports, so changes invalidate it. Read-only:
   reports and attachments are never modified. Synthetic data only. See
   `gemini_architecture.png`.
-- Test suites: backend 398 passing before the summary feature (its new tests
-  in `tests/test_location_summary.py` await the owner's run), frontend 67 passing.
+- Test suites: backend 453 passing (including `tests/test_location_summary.py`),
+  frontend 67 passing.
 
 Remaining:
 
@@ -479,7 +479,10 @@ Remaining:
 - Several emails per notification, background processing, and
   retrying rejected emails.
 - Redis caching.
-- Postgres healthcheck for a cold `docker compose up`.
+- Postgres healthcheck for a cold `docker compose up` (development
+  Compose file; production has one).
 - Security review and production hardening.
+- Production configuration is prepared (`docker-compose.prod.yml`,
+  Gunicorn, Nginx, Let's Encrypt certificate for a DuckDNS hostname; see `DEPLOYMENT.md`).
 - Deploy application to AWS with HTTPS (requires owner
   authorization).

@@ -197,6 +197,8 @@ see `.env.example`.
 - [ ] Outlook Calendar automation (Microsoft Graph)
 - [ ] Redis caching
 - [ ] Full security review and production hardening
+- [x] Production configuration (Gunicorn, Nginx, Let's Encrypt
+      certificate for a DuckDNS hostname, Docker Compose); see `DEPLOYMENT.md`
 - [ ] AWS deployment with HTTPS
 
 ## Known Limitations
@@ -212,6 +214,8 @@ see `.env.example`.
   until the app is deployed.
 
 ## Deployment
+
+Step-by-step instructions: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 Production URL: Pending
 

@@ -1,0 +1,24 @@
+# Production image: runs as a non-root user without a source bind mount.
+# Used by docker-compose.prod.yml for the backend and worker services.
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+RUN useradd --create-home --uid 1000 app \
+    && mkdir -p /app/media /app/staticfiles \
+    && chown app:app /app/media /app/staticfiles
+
+COPY --chown=app:app . .
+
+USER app
+
+EXPOSE 8000
+
+# docker-compose.prod.yml runs migrations and collectstatic before starting.
+CMD ["gunicorn", "--config", "gunicorn.conf.py", "config_proj.wsgi:application"]

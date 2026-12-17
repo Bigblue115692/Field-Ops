@@ -1,0 +1,131 @@
+# Production stack for AWS EC2. See DEPLOYMENT.md.
+#
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Secrets and settings come from the root .env (template: .env.production.example).
+# Compose also reads PUBLIC_HOSTNAME (the DuckDNS name pointing at the Elastic
+# IP) from that .env to derive the host settings below, so nothing in the
+# repository names the server.
+#
+# Only Nginx publishes ports (80 and 443). PostgreSQL, Redis and Gunicorn are
+# reachable only on the internal Compose network.
+
+name: field-ops-prod
+
+x-backend-environment: &backend-environment
+  DJANGO_DEBUG: "False"
+  DJANGO_BEHIND_HTTPS_PROXY: "True"
+  DJANGO_ALLOWED_HOSTS: ${PUBLIC_HOSTNAME:?Set PUBLIC_HOSTNAME in .env}
+  DJANGO_CSRF_TRUSTED_ORIGINS: https://${PUBLIC_HOSTNAME}
+  FIELD_OPS_APP_URL: https://${PUBLIC_HOSTNAME}
+  PUBSUB_PUSH_AUDIENCE: https://${PUBLIC_HOSTNAME}/api/integrations/gmail/webhook/
+  POSTGRES_HOST: db
+  POSTGRES_PORT: "5432"
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    image: field-ops-backend:prod
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment: *backend-environment
+    # Apply pending migrations and collect static files on every start, then
+    # serve with Gunicorn (backend/gunicorn.conf.py).
+    command: >
+      sh -c "python manage.py migrate --noinput
+      && python manage.py collectstatic --noinput
+      && exec gunicorn --config gunicorn.conf.py config_proj.wsgi:application"
+    volumes:
+      - media_data:/app/media
+      - static_data:/app/staticfiles
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    image: field-ops-backend:prod
+    restart: unless-stopped
+    command: celery -A config_proj worker --loglevel=info --concurrency=2
+    env_file:
+      - .env
+    environment: *backend-environment
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_started
+
+  nginx:
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
+    image: field-ops-nginx:prod
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # Rendered into the Nginx server_name (nginx/default.conf template).
+      PUBLIC_HOSTNAME: ${PUBLIC_HOSTNAME:?Set PUBLIC_HOSTNAME in .env}
+    volumes:
+      - static_data:/var/www/static:ro
+      - certbot_www:/var/www/certbot:ro
+      - letsencrypt:/etc/letsencrypt:ro
+    depends_on:
+      - backend
+
+  # Renews the Let's Encrypt certificate (HTTP-01 through Nginx's webroot).
+  # The first certificate is issued by scripts/issue-cert.sh. Certbot renews
+  # once a third of the lifetime remains (about 30 days before a 90-day
+  # certificate expires); Nginx reloads every 12 hours and picks it up.
+  certbot:
+    image: certbot/certbot:latest
+    restart: unless-stopped
+    volumes:
+      - certbot_www:/var/www/certbot
+      - letsencrypt:/etc/letsencrypt
+    entrypoint: >
+      sh -c "trap exit TERM;
+      while :; do
+      certbot renew --webroot -w /var/www/certbot --quiet;
+      sleep 12h & wait $${!};
+      done"
+
+volumes:
+  postgres_data:
+  media_data:
+  static_data:
+  certbot_www:
+  letsencrypt:

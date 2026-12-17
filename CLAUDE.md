@@ -12,7 +12,8 @@ Field Ops is an internal app for fire alarm service technicians and office admin
 
 - `backend/`: Django 6.1 + DRF project.
 - `frontend/`: React + Vite + Tailwind SPA (dev server on port 5173, proxies `/api` to the backend). See `frontend/CLAUDE.md`.
-- `nginx/`: placeholder; `nginx/default.conf` is empty.
+- `nginx/`: production web server image (`Dockerfile` builds the React app; `default.conf` serves it, terminates TLS and proxies `/api/` and `/admin/` to Gunicorn; `tls-link.sh` switches between a bootstrap self-signed certificate and the Let's Encrypt one).
+- `docker-compose.prod.yml`, `backend/Dockerfile.prod`, `backend/gunicorn.conf.py`, `scripts/` (`deploy.sh`, `issue-cert.sh`, `renew-cert.sh`), `.env.production.example`: production deployment to AWS EC2, documented in `DEPLOYMENT.md`. Everything environment-specific comes from `.env`; `PUBLIC_HOSTNAME` (a DuckDNS name pointing at the Elastic IP) derives the Nginx server name, allowed host, CSRF origin, app URL, Pub/Sub audience and the Let's Encrypt certificate.
 - `prompts/`: dated task prompts from the project owner, kept local (gitignored; only the five 12_10 prompts are in git). The latest one describes the current task scope. Never commit new files there.
 - `docker-compose.yml`: services `backend` (port 8000, `./backend` bind-mounted to `/app`), `worker` (Celery, same image and bind mount; restart it after changing task code), `frontend` (port 5173, `./frontend` bind-mounted), `db` (postgres:16, `postgres_data` volume), and `redis` (redis:7-alpine). `backend`, `worker` and `db` read the root `.env`, which you create from `.env.example`; `frontend` needs no secrets.
 
@@ -29,7 +30,7 @@ docker compose exec backend pytest tests/test_reports.py                 # one f
 docker compose exec backend pytest tests/test_auth.py::test_login_is_rate_limited
 ```
 
-The backend container runs `manage.py runserver`. Gunicorn and Nginx are for the later deployment phase, which is out of scope until the owner authorizes it.
+The development backend container runs `manage.py runserver`. Production (`docker-compose.prod.yml`) runs Gunicorn behind Nginx with a Let's Encrypt certificate for `PUBLIC_HOSTNAME`; see `DEPLOYMENT.md`. Settings stay development-safe by default; `DJANGO_BEHIND_HTTPS_PROXY=True` (set only by the production Compose file) enables secure cookies, SSL redirect, HSTS, `SECURE_PROXY_SSL_HEADER` and DRF `NUM_PROXIES = 1`.
 
 Do not delete the `postgres_data` volume or existing migrations without approval.
 
@@ -52,8 +53,8 @@ The packages are `config_proj/`, `users_app/`, `service_app/`, and `integrations
 
 ## Current status (2026-12-16)
 
-Verified end-to-end with real services: Pub/Sub webhook delivery through ngrok, Gmail retrieval and report ingestion, and service history distribution (real Gmail send, PostgreSQL assignment record, technician sign-in through the emailed link, PDF access, refusal of unassigned locations). Backend 398 tests and frontend 67 tests pass (backend count predates the summary tests) (`cd frontend && npm test`).
+Verified end-to-end with real services: Pub/Sub webhook delivery through ngrok, Gmail retrieval and report ingestion, and service history distribution (real Gmail send, PostgreSQL assignment record, technician sign-in through the emailed link, PDF access, refusal of unassigned locations). Backend 453 tests (including the summary tests) and frontend 67 tests pass (`cd frontend && npm test`).
 
 AI service history summaries (Gemini via a Celery worker, cached in Redis) are implemented; the free Gemini tier allows only about 20 requests per model per day.
 
-Remaining work: assignment listing/revocation in the UI; Outlook Calendar automation; handling several emails per notification and background processing (Pub/Sub waits only ~10 s); retrying rejected emails; Redis caching; Postgres healthcheck so the backend waits for the database on a cold `docker compose up`; production hardening and AWS deployment (needs owner authorization). Operational: Gmail Watch must be renewed every 7 days, and the OAuth refresh token expires weekly while the OAuth app is in testing.
+Remaining work: assignment listing/revocation in the UI; Outlook Calendar automation; handling several emails per notification and background processing (Pub/Sub waits only ~10 s); retrying rejected emails; Redis caching; Postgres healthcheck in the development Compose file (production has one); running the prepared AWS deployment (`DEPLOYMENT.md`) and further production hardening. Operational: Gmail Watch must be renewed every 7 days, and the OAuth refresh token expires weekly while the OAuth app is in testing.

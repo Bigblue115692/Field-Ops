@@ -33,6 +33,31 @@ ALLOWED_HOSTS = [
     if host.strip()
 ]
 
+# Origins trusted for CSRF-protected form posts (the Django admin behind
+# Nginx), e.g. "https://203.0.113.10". Empty in local development.
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
+# Production runs behind the Nginx TLS proxy (docker-compose.prod.yml), which
+# terminates HTTPS and overwrites X-Forwarded-Proto and X-Forwarded-For.
+# Only enable this when every request reaches Django through that proxy,
+# otherwise clients could spoof both headers.
+BEHIND_HTTPS_PROXY = os.environ.get("DJANGO_BEHIND_HTTPS_PROXY", "False") == "True"
+if BEHIND_HTTPS_PROXY:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    # Nginx already redirects port 80; this also covers anything that
+    # reaches Django over plain HTTP.
+    SECURE_SSL_REDIRECT = True
+    SECURE_HSTS_SECONDS = 31536000
+    # Email goes through the Gmail API (integrations_app.gmail), never through
+    # Django's mail backend, so its production check does not apply.
+    SILENCED_SYSTEM_CHECKS = ["mail.E001"]
+
 
 # Application definition
 
@@ -130,6 +155,9 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+# collectstatic target (Django admin and DRF assets), served by Nginx in
+# production from a shared volume.
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 # Private uploaded files (service report attachments). No MEDIA_URL is
 # routed, so these files are never served publicly.
@@ -160,6 +188,11 @@ REST_FRAMEWORK = {
         "summary": "30/minute",
     },
 }
+# Behind Nginx, REMOTE_ADDR is the proxy, so throttles must read the client
+# address from X-Forwarded-For (set by Nginx, one proxy hop). Without this,
+# every client would share one login throttle bucket.
+if BEHIND_HTTPS_PROXY:
+    REST_FRAMEWORK["NUM_PROXIES"] = 1
 
 # "default" stays the in-process cache (login throttling, Gmail access
 # token). AI service history summaries are shared between the web server
